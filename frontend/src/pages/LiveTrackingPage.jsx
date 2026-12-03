@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { MapPin, Play, Radio, RefreshCw, Truck } from "lucide-react";
-import apiClient from "../api/client";
+import apiClient, { API_BASE_URL } from "../api/client";
 import { useToast } from "../context/ToastContext";
 import IndiaMap from "../components/IndiaMap";
 import StatusBadge from "../components/StatusBadge";
@@ -33,10 +33,9 @@ export default function LiveTrackingPage() {
   useEffect(() => {
     loadLive();
 
-    const apiEnv = import.meta.env.VITE_API_URL;
     let wsUrl;
-    if (apiEnv && apiEnv.startsWith("http")) {
-      wsUrl = `${apiEnv.replace(/^http/, "ws").replace(/\/$/, "")}/tracking/ws/live`;
+    if (API_BASE_URL.startsWith("http")) {
+      wsUrl = `${API_BASE_URL.replace(/^http/, "ws")}/tracking/ws/live`;
     } else {
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       wsUrl = `${protocol}//${window.location.host}/api/v1/tracking/ws/live`;
