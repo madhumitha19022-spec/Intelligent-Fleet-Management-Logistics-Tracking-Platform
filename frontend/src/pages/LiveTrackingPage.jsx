@@ -33,8 +33,14 @@ export default function LiveTrackingPage() {
   useEffect(() => {
     loadLive();
 
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${protocol}//${window.location.host}/api/v1/tracking/ws/live`;
+    const apiEnv = import.meta.env.VITE_API_URL;
+    let wsUrl;
+    if (apiEnv && apiEnv.startsWith("http")) {
+      wsUrl = `${apiEnv.replace(/^http/, "ws").replace(/\/$/, "")}/tracking/ws/live`;
+    } else {
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      wsUrl = `${protocol}//${window.location.host}/api/v1/tracking/ws/live`;
+    }
     try {
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
