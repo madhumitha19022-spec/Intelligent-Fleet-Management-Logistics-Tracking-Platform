@@ -79,7 +79,9 @@ services:
       - redis
 
   frontend:
-    build: ./frontend
+    build:
+      context: .
+      dockerfile: deploy/frontend/Dockerfile
     container_name: fleetflow-frontend
     ports:
       - "80:80"
