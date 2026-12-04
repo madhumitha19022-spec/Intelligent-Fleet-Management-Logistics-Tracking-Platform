@@ -53,6 +53,9 @@
 
 ---
 
+PROJECT LINK : https://intelligent-fleet-management-logist.vercel.app
+
+
 ## 📖 Project Introduction & Overview
 
 **FleetFlow** is an enterprise-inspired, full-stack **Intelligent Fleet Management & India Logistics Tracking Platform** developed as an Infosys Internship project. It centralizes vehicle fleet monitoring, real-time shipment tracking, traffic-aware Indian National Highway route optimization, predictive vehicle maintenance, driver attendance & safety management, multi-channel notifications, and PDF/Excel operational reporting inside a cohesive **Light-Lavender SaaS interface**.
