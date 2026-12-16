@@ -85,7 +85,11 @@ export default function MaintenancePage() {
   const handleScanReminders = async () => {
     try {
       const res = await apiClient.post("/maintenance/scan-reminders");
-      addToast(`Reminder scan completed (${res.data.alerts_generated} alert(s) triggered).`, "info");
+      if (res.data.queued) {
+        addToast(`Maintenance reminder scan queued via Celery (${res.data.task_id?.slice(0, 8)}...).`, "info");
+      } else {
+        addToast(`Reminder scan completed (${res.data.alerts_generated ?? 0} alert(s) triggered).`, "info");
+      }
     } catch {
       addToast("Reminder scan requires Manager/Admin role.", "warning");
     }

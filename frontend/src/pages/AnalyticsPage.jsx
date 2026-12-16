@@ -8,34 +8,87 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Activity, BarChart3, Package, Shield, Truck } from "lucide-react";
+import { Activity, BarChart3, Clock, Cpu, Package, Play, RefreshCw, Shield, Truck } from "lucide-react";
 import apiClient from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import { formatDateTime, formatINR } from "../utils/indiaCities";
 import StatusBadge from "../components/StatusBadge";
 import PageHeader from "../components/PageHeader";
 import { AnimatedCounter, HoverCard, PageTransition } from "../components/MotionPrimitives";
 
+const BACKGROUND_JOB_BUTTONS = [
+  { key: "ping", label: "Ping Worker" },
+  { key: "maintenance_reminders", label: "Maintenance Scan" },
+  { key: "delayed_shipments", label: "Delay Monitor" },
+  { key: "fuel_analytics", label: "Fuel Analytics" },
+  { key: "vehicle_health", label: "Vehicle Health" },
+];
+
 export default function AnalyticsPage() {
   const { user } = useAuth();
+  const { addToast } = useToast();
   const [activeTab, setActiveTab] = useState("fleet");
   const [fleet, setFleet] = useState(null);
   const [logistics, setLogistics] = useState(null);
   const [admin, setAdmin] = useState(null);
+  const [celeryHealth, setCeleryHealth] = useState(null);
+  const [runningTaskKey, setRunningTaskKey] = useState("");
+  const [lastTaskRun, setLastTaskRun] = useState(null);
 
-  useEffect(() => {
+  const loadDashboards = () => {
     Promise.all([
       apiClient.get("/analytics/fleet-dashboard"),
       apiClient.get("/analytics/logistics-dashboard"),
       ["Administrator", "Fleet Manager"].includes(user?.role)
         ? apiClient.get("/analytics/admin-dashboard")
         : Promise.resolve({ data: null }),
-    ]).then(([f, l, a]) => {
+      apiClient.get("/tasks/worker-health").catch(() => ({ data: null })),
+    ]).then(([f, l, a, w]) => {
       setFleet(f.data);
       setLogistics(l.data);
       setAdmin(a.data);
+      setCeleryHealth(w.data || a.data?.system_monitoring?.celery || null);
     });
+  };
+
+  useEffect(() => {
+    loadDashboards();
   }, [user?.role]);
+
+  const handleTriggerJob = async (taskKey) => {
+    setRunningTaskKey(taskKey);
+    try {
+      const res = await apiClient.post(`/tasks/trigger/${taskKey}?sync_fallback=true`);
+      if (res.data.queued && res.data.task_id) {
+        addToast(`Queued '${taskKey}' via Redis (${res.data.task_id.slice(0, 8)}...)`, "info");
+        setLastTaskRun({ key: taskKey, mode: "Celery + Redis", task_id: res.data.task_id, state: "QUEUED" });
+        setTimeout(async () => {
+          try {
+            const st = await apiClient.get(`/tasks/status/${res.data.task_id}`);
+            setLastTaskRun({
+              key: taskKey,
+              mode: "Celery + Redis",
+              task_id: res.data.task_id,
+              state: st.data.state,
+              result: st.data.result,
+            });
+            loadDashboards();
+          } catch {
+            // ignore poll error
+          }
+        }, 1800);
+      } else {
+        addToast(`Executed '${taskKey}' (${res.data.mode || "completed"})`, "success");
+        setLastTaskRun({ key: taskKey, mode: res.data.mode || "in-process", state: "SUCCESS", result: res.data.result });
+        loadDashboards();
+      }
+    } catch (err) {
+      addToast(err.response?.data?.detail || `Failed to run task '${taskKey}'.`, "error");
+    } finally {
+      setRunningTaskKey("");
+    }
+  };
 
   const tabs = [
     { id: "fleet", label: "Fleet Dashboard", icon: Truck },
@@ -237,6 +290,24 @@ export default function AnalyticsPage() {
                   <span className="font-semibold">Telemetry Document Store ({admin.system_monitoring.telemetry_doc_store.mode})</span>
                   <StatusBadge status="Active" />
                 </div>
+                <div className="p-3.5 rounded-2xl bg-[#F5F0FF] border border-[#E9DCFF] flex justify-between items-center">
+                  <span className="font-semibold">
+                    Celery &amp; Redis Broker ({celeryHealth?.broker_status || admin.system_monitoring.celery?.broker_status || "unknown"})
+                  </span>
+                  <StatusBadge
+                    status={
+                      (celeryHealth?.broker_status || admin.system_monitoring.celery?.broker_status) === "connected"
+                        ? "Active"
+                        : "Idle"
+                    }
+                  />
+                </div>
+                <div className="p-3.5 rounded-2xl bg-[#F5F0FF] border border-[#E9DCFF] flex justify-between items-center">
+                  <span className="font-semibold">Active Celery Workers</span>
+                  <span className="font-bold text-[#5424A8]">
+                    {celeryHealth?.worker_count ?? admin.system_monitoring.celery?.worker_count ?? 0} online
+                  </span>
+                </div>
                 <div className="p-3.5 rounded-2xl bg-[#F5F0FF] border border-[#E9DCFF] flex justify-between">
                   <span className="font-semibold">Active WebSocket Subscribers</span>
                   <span className="font-bold text-[#5424A8]">
@@ -245,6 +316,73 @@ export default function AnalyticsPage() {
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* Celery Background Jobs & Beat Scheduler Panel */}
+          <div className="lavender-card rounded-[28px] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#251044] flex items-center gap-2">
+                  <Cpu className="w-4 h-4 text-[#8547E8]" /> Celery Background Jobs &amp; Beat Scheduler
+                </h3>
+                <p className="text-xs text-[#5A467A] mt-0.5">
+                  Periodic Redis-backed workers for maintenance reminders, delay monitoring, fuel analytics &amp; vehicle health checks
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadDashboards}
+                className="btn-lavender-soft px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 border border-[#D5BCFF]"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Refresh Status
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              {(celeryHealth?.scheduled_jobs || admin.system_monitoring.celery?.scheduled_jobs || []).map((job) => (
+                <div key={job} className="p-3 rounded-2xl bg-[#F5F0FF] border border-[#E9DCFF] text-xs">
+                  <div className="flex items-center gap-1.5 font-bold text-[#5424A8]">
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{job}</span>
+                  </div>
+                  <p className="text-[11px] text-[#8470A6] mt-1">Celery Beat Schedule</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-xs font-bold text-[#5A467A] mr-1">Run Task:</span>
+              {BACKGROUND_JOB_BUTTONS.map((btn) => (
+                <button
+                  key={btn.key}
+                  type="button"
+                  disabled={runningTaskKey === btn.key}
+                  onClick={() => handleTriggerJob(btn.key)}
+                  className="px-3.5 py-2 rounded-full bg-white hover:bg-[#F5F0FF] border border-[#D5BCFF] text-xs font-bold text-[#5424A8] flex items-center gap-1.5 transition disabled:opacity-50"
+                >
+                  <Play className="w-3 h-3" /> {runningTaskKey === btn.key ? "Running..." : btn.label}
+                </button>
+              ))}
+            </div>
+
+            {lastTaskRun && (
+              <div className="p-3.5 rounded-2xl bg-[#F5F0FF] border border-[#D5BCFF] text-xs space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[#251044]">
+                    Last Run: <code>{lastTaskRun.key}</code> ({lastTaskRun.mode})
+                  </span>
+                  <StatusBadge status={lastTaskRun.state === "SUCCESS" ? "Completed" : "Active"} />
+                </div>
+                {lastTaskRun.task_id && (
+                  <p className="text-[11px] text-[#5A467A]">Task ID: <code>{lastTaskRun.task_id}</code></p>
+                )}
+                {lastTaskRun.result && (
+                  <p className="text-[11px] text-[#5A467A] break-all">
+                    Result: <code>{JSON.stringify(lastTaskRun.result)}</code>
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
