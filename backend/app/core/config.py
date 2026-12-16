@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     REDIS_URL: str = ""
     CELERY_BROKER_URL: str = ""
     CELERY_RESULT_BACKEND: str = ""
+    CELERY_TIMEZONE: str = "Asia/Kolkata"
+    CELERY_TASK_ALWAYS_EAGER: bool = False
 
     JWT_SECRET_KEY: str = "fleetflow-dev-secret-change-in-production-9f4a2e8c1b7d"
     JWT_ALGORITHM: str = "HS256"

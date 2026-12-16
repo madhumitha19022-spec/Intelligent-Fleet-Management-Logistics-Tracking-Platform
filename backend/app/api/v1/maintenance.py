@@ -10,7 +10,8 @@ from app.core.security import get_current_user, require_roles
 from app.models import MaintenanceRecord, User, Vehicle
 from app.schemas.domain import MaintenanceCreate, MaintenanceUpdate
 from app.services.notification_service import create_notification
-from app.tasks.celery_app import run_maintenance_reminder_scan
+from app.tasks.celery_app import is_broker_reachable
+from app.tasks.maintenance_tasks import execute_maintenance_reminder_scan, scan_maintenance_reminders_task
 
 router = APIRouter(prefix="/maintenance", tags=["Vehicle Maintenance"])
 
@@ -188,6 +189,16 @@ def vehicle_health_reports(
 @router.post("/scan-reminders")
 def trigger_maintenance_reminder_scan(
     current_user: User = Depends(require_roles("Administrator", "Fleet Manager")),
+    db: Session = Depends(get_db),
 ):
-    """Run maintenance reminder scan (Celery task or in-process fallback)."""
-    return run_maintenance_reminder_scan()
+    """Run maintenance reminder scan asynchronously via Celery when Redis is online, else in-process."""
+    if is_broker_reachable(0.5):
+        task = scan_maintenance_reminders_task.delay()
+        return {
+            "queued": True,
+            "mode": "celery",
+            "task_id": task.id,
+            "task_name": scan_maintenance_reminders_task.name,
+        }
+    result = execute_maintenance_reminder_scan(db, dispatch_async_email=False)
+    return {"queued": False, "mode": "in-process-fallback", **result}

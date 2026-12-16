@@ -33,5 +33,8 @@ All sensitive keys stay strictly on the backend and are never bundled into front
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`: Optional SMS alert delivery.
 - `GPS_HARDWARE_API_KEY`: Optional hardware telematics authentication.
 
-## 4. Cloud Deployment (AWS ECS/EKS or Azure AKS)
+## 4. Background Workers (Celery + Redis)
+See [CELERY_BACKGROUND_WORKERS.md](./CELERY_BACKGROUND_WORKERS.md) for instructions on starting and monitoring Redis, Celery Worker (`--pool=solo` on Windows), and Celery Beat.
+
+## 5. Cloud Deployment (AWS ECS/EKS or Azure AKS)
 Kubernetes manifests are provided at `k8s/fleetflow-deployment.yaml`, with CI/CD automation in `.github/workflows/ci-cd.yml`.

@@ -59,7 +59,14 @@ def create_notification(
     related_entity_id: Optional[int] = None,
     recipient_email: str = "",
 ) -> Notification:
-    delivery_status = _determine_channel_status(channel, recipient_email=recipient_email)
+    from app.tasks.celery_app import is_broker_reachable
+
+    use_async_email = channel == "Email" and bool(recipient_email) and is_broker_reachable(0.3)
+    if use_async_email:
+        delivery_status = "Queued (Celery Email Worker)"
+    else:
+        delivery_status = _determine_channel_status(channel, recipient_email=recipient_email)
+
     notif = Notification(
         user_id=user_id,
         target_role=target_role,
@@ -76,6 +83,24 @@ def create_notification(
     db.add(notif)
     db.commit()
     db.refresh(notif)
+
+    if use_async_email:
+        try:
+            from app.tasks.notification_tasks import send_email_notification_task
+
+            send_email_notification_task.delay(
+                recipient_email=recipient_email,
+                subject=title,
+                body=message,
+                notification_id=notif.id,
+                category=category,
+                severity=severity,
+                target_role=target_role,
+            )
+        except Exception as exc:
+            logger.warning(f"Failed to enqueue email task, falling back to sync: {exc}")
+            notif.delivery_status = _determine_channel_status(channel, recipient_email=recipient_email)
+            db.commit()
 
     # Non-blocking WebSocket broadcast if an event loop is active
     try:

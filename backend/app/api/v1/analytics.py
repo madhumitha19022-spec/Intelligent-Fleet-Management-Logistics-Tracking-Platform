@@ -8,6 +8,8 @@ from app.core.mongo_store import mongo_store
 from app.core.redis_cache import cache_manager
 from app.core.security import get_current_user, require_roles
 from app.models import Driver, FuelLog, MaintenanceRecord, Notification, Shipment, Trip, User, Vehicle
+from app.tasks.analytics_tasks import execute_fuel_analytics_processing, process_fuel_analytics_task
+from app.tasks.celery_app import get_celery_health, is_broker_reachable
 from app.websockets.manager import ws_manager
 
 router = APIRouter(prefix="/analytics", tags=["Analytics Dashboards"])
@@ -60,6 +62,7 @@ def fleet_dashboard(
         if m.status != "Completed"
     ]
 
+    cached_fuel = cache_manager.get("fuel_analytics_summary")
     return {
         "kpis": {
             "total_vehicles": total,
@@ -72,6 +75,7 @@ def fleet_dashboard(
         "status_breakdown": status_breakdown,
         "fuel_by_vehicle": fuel_by_vehicle,
         "upcoming_maintenance": upcoming_maint,
+        "background_fuel_analytics": cached_fuel,
     }
 
 
@@ -189,9 +193,22 @@ def admin_dashboard(
             "unread_alerts": unread_alerts,
             "database": check_db_health(),
             "cache": cache_manager.health(),
+            "celery": get_celery_health(),
             "telemetry_doc_store": mongo_store.health(),
             "websockets": ws_manager.stats(),
         },
     }
     cache_manager.set("admin_dashboard_summary", payload, ttl_seconds=10)
     return payload
+
+
+@router.post("/refresh-fuel-cache")
+def refresh_fuel_analytics_cache(
+    current_user: User = Depends(require_roles("Administrator", "Fleet Manager")),
+    db: Session = Depends(get_db),
+):
+    """Trigger background fuel analytics aggregation via Celery + Redis."""
+    if is_broker_reachable(0.5):
+        task = process_fuel_analytics_task.delay()
+        return {"queued": True, "mode": "celery", "task_id": task.id}
+    return {"queued": False, "mode": "in-process-fallback", **execute_fuel_analytics_processing(db)}

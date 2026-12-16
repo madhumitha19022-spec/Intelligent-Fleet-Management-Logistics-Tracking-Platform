@@ -399,6 +399,7 @@ All 4 Infosys Internship Milestones are tracked in [`docs/MILESTONE_CHECKLIST.md
 - [Database Schema (12 Relational Tables)](docs/DATABASE_SCHEMA.md)
 - [REST & WebSocket API Reference](docs/API_DOCUMENTATION.md)
 - [Deployment Guide](docs/DEPLOYMENT_GUIDE.md)
+- [Celery Background Workers & Redis Guide](docs/CELERY_BACKGROUND_WORKERS.md)
 - [Milestone Completion Checklist](docs/MILESTONE_CHECKLIST.md)
 - [Presentation Outline](docs/PRESENTATION_OUTLINE.md)
 

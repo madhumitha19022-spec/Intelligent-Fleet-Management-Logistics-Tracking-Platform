@@ -13,6 +13,7 @@ from app.api.v1 import (
     routes,
     shipments,
     system,
+    tasks,
     tracking,
     users,
 )
@@ -30,4 +31,5 @@ api_router.include_router(notifications.router)
 api_router.include_router(reports.router)
 api_router.include_router(tracking.router)
 api_router.include_router(intelligence.router)
+api_router.include_router(tasks.router)
 api_router.include_router(system.router)
