@@ -27,6 +27,7 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import apiClient from "../api/client";
 import { FleetFlowLogo, SidebarRoadCard } from "./Illustrations3D";
+import VoiceAssistant from "./VoiceAssistant";
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
@@ -368,6 +369,9 @@ export default function AppLayout() {
           <Outlet />
         </main>
       </div>
+
+      {/* Floating AI Voice Assistant */}
+      <VoiceAssistant />
     </div>
   );
 }

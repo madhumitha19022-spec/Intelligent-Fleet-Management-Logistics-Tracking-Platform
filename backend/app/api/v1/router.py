@@ -16,6 +16,7 @@ from app.api.v1 import (
     tasks,
     tracking,
     users,
+    voice_assistant,
 )
 
 api_router = APIRouter()
@@ -32,4 +33,5 @@ api_router.include_router(reports.router)
 api_router.include_router(tracking.router)
 api_router.include_router(intelligence.router)
 api_router.include_router(tasks.router)
+api_router.include_router(voice_assistant.router)
 api_router.include_router(system.router)
