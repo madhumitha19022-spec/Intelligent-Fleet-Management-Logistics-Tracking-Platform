@@ -1,17 +1,28 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import apiClient from "../api/client";
+import { decodeJwtPayload, getDashboardPath } from "../utils/rbac";
 
 const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const raw = localStorage.getItem("fleetflow_user");
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
+function loadInitialUser() {
+  try {
+    const token = localStorage.getItem("fleetflow_token");
+    const raw = localStorage.getItem("fleetflow_user");
+    if (!token || !raw) return null;
+    const parsed = JSON.parse(raw);
+    const jwtPayload = decodeJwtPayload(token);
+    // Reject tampered localStorage role if it disagrees with signed JWT claim
+    if (jwtPayload?.role && parsed.role !== jwtPayload.role) {
+      return { ...parsed, role: jwtPayload.role };
     }
-  });
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(loadInitialUser);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -72,8 +83,10 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
+  const dashboardPath = getDashboardPath(user?.role);
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, oauthLogin, updateUser, logout }}>
+    <AuthContext.Provider value={{ user, loading, dashboardPath, login, register, oauthLogin, updateUser, logout }}>
       {children}
     </AuthContext.Provider>
   );

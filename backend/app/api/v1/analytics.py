@@ -17,7 +17,7 @@ router = APIRouter(prefix="/analytics", tags=["Analytics Dashboards"])
 
 @router.get("/fleet-dashboard")
 def fleet_dashboard(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Fleet Manager")),
     db: Session = Depends(get_db),
 ):
     vehicles = db.query(Vehicle).all()
@@ -81,7 +81,7 @@ def fleet_dashboard(
 
 @router.get("/logistics-dashboard")
 def logistics_dashboard(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Dispatcher")),
     db: Session = Depends(get_db),
 ):
     shipments = db.query(Shipment).all()
@@ -145,7 +145,7 @@ def logistics_dashboard(
 
 @router.get("/admin-dashboard")
 def admin_dashboard(
-    current_user: User = Depends(require_roles("Administrator", "Fleet Manager")),
+    current_user: User = Depends(require_roles("Administrator")),
     db: Session = Depends(get_db),
 ):
     cached = cache_manager.get("admin_dashboard_summary")

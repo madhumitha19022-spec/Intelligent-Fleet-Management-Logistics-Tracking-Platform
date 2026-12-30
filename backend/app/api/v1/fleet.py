@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.permissions import resolve_driver_for_user
 from app.core.security import get_current_user, require_roles
 from app.models import Driver, FuelLog, Trip, User, Vehicle
 from app.schemas.domain import (
@@ -63,6 +64,18 @@ def list_vehicles(
     db: Session = Depends(get_db),
 ):
     query = db.query(Vehicle)
+    if current_user.role == "Driver":
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver:
+            return {
+                "total": 0,
+                "page": page,
+                "page_size": page_size,
+                "summary": {"total_fleet": 0, "in_transit": 0, "available": 0, "maintenance": 0, "utilization_rate_pct": 0.0},
+                "items": [],
+            }
+        query = query.filter(Vehicle.assigned_driver_id == my_driver.id)
+
     if status:
         query = query.filter(Vehicle.current_status == status)
     if vehicle_type:
@@ -81,21 +94,21 @@ def list_vehicles(
     total = query.count()
     items = query.order_by(Vehicle.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
 
-    all_vehicles = db.query(Vehicle).all()
-    in_transit = sum(1 for v in all_vehicles if v.current_status == "In Transit")
-    available = sum(1 for v in all_vehicles if v.current_status == "Available")
-    maintenance = sum(1 for v in all_vehicles if v.current_status == "Maintenance")
+    summary_vehicles = items if current_user.role == "Driver" else db.query(Vehicle).all()
+    in_transit = sum(1 for v in summary_vehicles if v.current_status == "In Transit")
+    available = sum(1 for v in summary_vehicles if v.current_status == "Available")
+    maintenance = sum(1 for v in summary_vehicles if v.current_status == "Maintenance")
 
     return {
         "total": total,
         "page": page,
         "page_size": page_size,
         "summary": {
-            "total_fleet": len(all_vehicles),
+            "total_fleet": len(summary_vehicles),
             "in_transit": in_transit,
             "available": available,
             "maintenance": maintenance,
-            "utilization_rate_pct": round((in_transit / max(len(all_vehicles), 1)) * 100, 1),
+            "utilization_rate_pct": round((in_transit / max(len(summary_vehicles), 1)) * 100, 1),
         },
         "items": [_serialize_vehicle(v) for v in items],
     }
@@ -145,7 +158,7 @@ def register_vehicle(
 def update_vehicle(
     vehicle_id: int,
     payload: VehicleUpdate,
-    current_user: User = Depends(require_roles("Administrator", "Fleet Manager", "Dispatcher")),
+    current_user: User = Depends(require_roles("Administrator", "Fleet Manager")),
     db: Session = Depends(get_db),
 ):
     vehicle = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
@@ -241,6 +254,11 @@ def list_trips(
     db: Session = Depends(get_db),
 ):
     query = db.query(Trip)
+    if current_user.role == "Driver":
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver:
+            return {"items": []}
+        query = query.filter(Trip.driver_id == my_driver.id)
     if status:
         query = query.filter(Trip.status == status)
     trips = query.order_by(Trip.id.desc()).all()
@@ -341,10 +359,20 @@ def create_trip(
 @router.get("/fuel-logs")
 def list_fuel_logs(
     vehicle_id: Optional[int] = None,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Fleet Manager", "Driver")),
     db: Session = Depends(get_db),
 ):
     query = db.query(FuelLog)
+    if current_user.role == "Driver":
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver:
+            return {"items": []}
+        if my_driver.assigned_vehicle:
+            query = query.filter(
+                (FuelLog.driver_id == my_driver.id) | (FuelLog.vehicle_id == my_driver.assigned_vehicle.id)
+            )
+        else:
+            query = query.filter(FuelLog.driver_id == my_driver.id)
     if vehicle_id:
         query = query.filter(FuelLog.vehicle_id == vehicle_id)
     logs = query.order_by(FuelLog.recorded_at.desc()).limit(100).all()
@@ -376,6 +404,10 @@ def add_fuel_log(
     vehicle = db.query(Vehicle).filter(Vehicle.id == payload.vehicle_id).first()
     if not vehicle:
         raise HTTPException(status_code=404, detail="Vehicle not found.")
+    if current_user.role == "Driver":
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver or vehicle.assigned_driver_id != my_driver.id:
+            raise HTTPException(status_code=403, detail="Drivers can only log fuel for their assigned vehicle.")
     log = FuelLog(
         vehicle_id=payload.vehicle_id,
         driver_id=payload.driver_id or vehicle.assigned_driver_id,

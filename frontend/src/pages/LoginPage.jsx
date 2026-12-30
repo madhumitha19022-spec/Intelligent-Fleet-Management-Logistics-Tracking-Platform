@@ -5,6 +5,7 @@ import { ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { FleetFlowLogo } from "../components/Illustrations3D";
+import { getDashboardPath } from "../utils/rbac";
 
 const DEMO_ACCOUNTS = [
   { role: "Administrator", email: "admin@fleetflow.in", pass: "Admin@123" },
@@ -33,7 +34,7 @@ export default function LoginPage() {
       const user = await login(email, password);
       if (rememberMe) localStorage.setItem("fleetflow_remember_email", email);
       addToast(`Welcome back, ${user.full_name} (${user.role})`, "success");
-      navigate("/dashboard");
+      navigate(getDashboardPath(user.role), { replace: true });
     } catch (err) {
       addToast(err.response?.data?.detail || "Invalid email or password.", "error");
     } finally {
@@ -48,7 +49,7 @@ export default function LoginPage() {
     try {
       const user = await login(acc.email, acc.pass);
       addToast(`Signed in as ${user.role}`, "success");
-      navigate("/dashboard");
+      navigate(getDashboardPath(user.role), { replace: true });
     } catch (err) {
       addToast(err.response?.data?.detail || "Demo login failed.", "error");
     } finally {
@@ -66,7 +67,7 @@ export default function LoginPage() {
         role: "Dispatcher",
       });
       addToast(`Signed in via ${provider.toUpperCase()} OAuth2`, "success");
-      navigate("/dashboard");
+      navigate(getDashboardPath(user.role), { replace: true });
     } catch {
       addToast("OAuth2 SSO sign-in failed.", "error");
     } finally {

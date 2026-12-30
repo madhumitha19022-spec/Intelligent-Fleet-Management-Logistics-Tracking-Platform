@@ -47,7 +47,7 @@ def list_maintenance(
     vehicle_id: Optional[int] = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Fleet Manager")),
     db: Session = Depends(get_db),
 ):
     query = db.query(MaintenanceRecord)
@@ -81,7 +81,7 @@ def list_maintenance(
 @router.post("", status_code=201)
 def schedule_maintenance(
     payload: MaintenanceCreate,
-    current_user: User = Depends(require_roles("Administrator", "Fleet Manager", "Dispatcher")),
+    current_user: User = Depends(require_roles("Administrator", "Fleet Manager")),
     db: Session = Depends(get_db),
 ):
     if payload.category not in CATEGORIES:
@@ -164,7 +164,7 @@ def update_maintenance(
 
 @router.get("/health-reports")
 def vehicle_health_reports(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Fleet Manager")),
     db: Session = Depends(get_db),
 ):
     vehicles = db.query(Vehicle).order_by(Vehicle.health_score.asc()).all()

@@ -5,6 +5,7 @@ import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, Phone, User } from "luc
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { FleetFlowLogo } from "../components/Illustrations3D";
+import { getDashboardPath } from "../utils/rbac";
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -28,7 +29,7 @@ export default function RegisterPage() {
     try {
       const user = await register(form);
       addToast(`Account created for ${user.full_name}!`, "success");
-      navigate("/dashboard");
+      navigate(getDashboardPath(user.role), { replace: true });
     } catch (err) {
       addToast(err.response?.data?.detail || "Registration failed.", "error");
     } finally {

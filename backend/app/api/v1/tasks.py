@@ -30,13 +30,13 @@ class EmailTaskRequest(BaseModel):
 
 
 @router.get("/worker-health")
-def worker_health(current_user: User = Depends(get_current_user)):
+def worker_health(current_user: User = Depends(require_roles("Administrator"))):
     """Check Redis broker connectivity, active Celery workers, and Beat schedule."""
     return get_celery_health()
 
 
 @router.get("/status/{task_id}")
-def get_task_status(task_id: str, current_user: User = Depends(get_current_user)):
+def get_task_status(task_id: str, current_user: User = Depends(require_roles("Administrator"))):
     """Inspect Celery task execution state and result stored in Redis."""
     if not is_broker_reachable():
         raise HTTPException(status_code=503, detail="Redis broker/result backend is unreachable.")
@@ -61,7 +61,7 @@ def trigger_background_task(
     task_key: str,
     sync_fallback: bool = Query(False, description="Run synchronously only if explicitly requested when Redis is offline"),
     email_payload: Optional[EmailTaskRequest] = None,
-    current_user: User = Depends(require_roles("Administrator", "Fleet Manager", "Dispatcher")),
+    current_user: User = Depends(require_roles("Administrator")),
     db: Session = Depends(get_db),
 ):
     """Dispatch a FleetFlow background task to the Celery + Redis queue."""

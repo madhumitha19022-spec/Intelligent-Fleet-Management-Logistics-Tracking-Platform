@@ -28,7 +28,11 @@ const BACKGROUND_JOB_BUTTONS = [
 export default function AnalyticsPage() {
   const { user } = useAuth();
   const { addToast } = useToast();
-  const [activeTab, setActiveTab] = useState("fleet");
+  const canFleet = ["Administrator", "Fleet Manager"].includes(user?.role);
+  const canLogistics = ["Administrator", "Dispatcher"].includes(user?.role);
+  const isAdmin = user?.role === "Administrator";
+
+  const [activeTab, setActiveTab] = useState(user?.role === "Dispatcher" ? "logistics" : "fleet");
   const [fleet, setFleet] = useState(null);
   const [logistics, setLogistics] = useState(null);
   const [admin, setAdmin] = useState(null);
@@ -38,12 +42,10 @@ export default function AnalyticsPage() {
 
   const loadDashboards = () => {
     Promise.all([
-      apiClient.get("/analytics/fleet-dashboard"),
-      apiClient.get("/analytics/logistics-dashboard"),
-      ["Administrator", "Fleet Manager"].includes(user?.role)
-        ? apiClient.get("/analytics/admin-dashboard")
-        : Promise.resolve({ data: null }),
-      apiClient.get("/tasks/worker-health").catch(() => ({ data: null })),
+      canFleet ? apiClient.get("/analytics/fleet-dashboard") : Promise.resolve({ data: null }),
+      canLogistics ? apiClient.get("/analytics/logistics-dashboard") : Promise.resolve({ data: null }),
+      isAdmin ? apiClient.get("/analytics/admin-dashboard") : Promise.resolve({ data: null }),
+      isAdmin ? apiClient.get("/tasks/worker-health").catch(() => ({ data: null })) : Promise.resolve({ data: null }),
     ]).then(([f, l, a, w]) => {
       setFleet(f.data);
       setLogistics(l.data);
@@ -91,9 +93,9 @@ export default function AnalyticsPage() {
   };
 
   const tabs = [
-    { id: "fleet", label: "Fleet Dashboard", icon: Truck },
-    { id: "logistics", label: "Logistics Dashboard", icon: Package },
-    ...(admin ? [{ id: "admin", label: "Admin Dashboard", icon: Shield }] : []),
+    ...(canFleet ? [{ id: "fleet", label: "Fleet Dashboard", icon: Truck }] : []),
+    ...(canLogistics ? [{ id: "logistics", label: "Logistics Dashboard", icon: Package }] : []),
+    ...(isAdmin && admin ? [{ id: "admin", label: "Admin Dashboard", icon: Shield }] : []),
   ];
 
   return (

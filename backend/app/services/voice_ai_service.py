@@ -10,6 +10,7 @@ import re
 from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
+from app.core.permissions import resolve_driver_for_user
 from app.models import (
     Driver,
     FuelLog,
@@ -108,8 +109,14 @@ def _build_response(
     }
 
 
-def process_voice_query(db: Session, message: str, user_role: str = "Administrator", user_name: str = "Operator") -> Dict[str, Any]:
-    """Resolve a natural-language voice/text question strictly against live FleetFlow DB records."""
+def process_voice_query(
+    db: Session,
+    message: str,
+    user_role: str = "Administrator",
+    user_name: str = "Operator",
+    current_user=None,
+) -> Dict[str, Any]:
+    """Resolve a natural-language voice/text question strictly against live FleetFlow DB records (RBAC-scoped)."""
     query = (message or "").strip()
     q = query.lower()
 
@@ -121,13 +128,38 @@ def process_voice_query(db: Session, message: str, user_role: str = "Administrat
             data_source="live_database",
         )
 
-    vehicles = db.query(Vehicle).order_by(Vehicle.id.asc()).all()
-    shipments = db.query(Shipment).order_by(Shipment.id.desc()).all()
-    drivers = db.query(Driver).order_by(Driver.id.asc()).all()
-    maint_records = db.query(MaintenanceRecord).order_by(MaintenanceRecord.scheduled_date.asc()).all()
-    fuel_logs = db.query(FuelLog).order_by(FuelLog.id.desc()).all()
-    trips = db.query(Trip).order_by(Trip.id.desc()).all()
-    unread_notifs = db.query(Notification).filter(Notification.is_read == False).order_by(Notification.created_at.desc()).all()  # noqa: E712
+    if user_role == "Driver" and current_user is not None:
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver:
+            return _build_response(
+                intent="driver_unlinked",
+                reply_text="Your account does not have a linked driver profile yet.",
+                speech_text="Your account does not have a linked driver profile yet.",
+                data_source="live_database",
+            )
+        vehicles = [my_driver.assigned_vehicle] if my_driver.assigned_vehicle else []
+        shipments = db.query(Shipment).filter(Shipment.driver_id == my_driver.id).order_by(Shipment.id.desc()).all()
+        drivers = [my_driver]
+        maint_records = []
+        fuel_logs = db.query(FuelLog).filter(FuelLog.driver_id == my_driver.id).order_by(FuelLog.id.desc()).all()
+        trips = db.query(Trip).filter(Trip.driver_id == my_driver.id).order_by(Trip.id.desc()).all()
+        unread_notifs = (
+            db.query(Notification)
+            .filter(
+                Notification.is_read == False,  # noqa: E712
+                (Notification.user_id == current_user.id) | (Notification.target_role == "Driver"),
+            )
+            .order_by(Notification.created_at.desc())
+            .all()
+        )
+    else:
+        vehicles = db.query(Vehicle).order_by(Vehicle.id.asc()).all()
+        shipments = db.query(Shipment).order_by(Shipment.id.desc()).all()
+        drivers = db.query(Driver).order_by(Driver.id.asc()).all()
+        maint_records = db.query(MaintenanceRecord).order_by(MaintenanceRecord.scheduled_date.asc()).all()
+        fuel_logs = db.query(FuelLog).order_by(FuelLog.id.desc()).all()
+        trips = db.query(Trip).order_by(Trip.id.desc()).all()
+        unread_notifs = db.query(Notification).filter(Notification.is_read == False).order_by(Notification.created_at.desc()).all()  # noqa: E712
 
     # 1. Specific Shipment Tracking Number Lookup
     tracking_candidate = _extract_tracking_candidate(query)

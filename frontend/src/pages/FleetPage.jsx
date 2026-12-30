@@ -251,15 +251,17 @@ export default function FleetPage() {
                           <UserCheck className="w-3.5 h-3.5" /> Assign
                         </button>
                       )}
-                      <button
-                        onClick={() => {
-                          setShowFuelModal(v);
-                          setFuelForm({ ...fuelForm, odometer_km: v.odometer_km + 400, station_city: v.current_city });
-                        }}
-                        className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold inline-flex items-center gap-1 transition"
-                      >
-                        <Fuel className="w-3.5 h-3.5" /> Fuel
-                      </button>
+                      {["Administrator", "Fleet Manager", "Driver"].includes(user?.role) && (
+                        <button
+                          onClick={() => {
+                            setShowFuelModal(v);
+                            setFuelForm({ ...fuelForm, odometer_km: v.odometer_km + 400, station_city: v.current_city });
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold inline-flex items-center gap-1 transition"
+                        >
+                          <Fuel className="w-3.5 h-3.5" /> Fuel
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))

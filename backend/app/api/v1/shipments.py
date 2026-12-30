@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.permissions import resolve_driver_for_user
 from app.core.security import get_current_user, require_roles
 from app.models import Driver, Shipment, ShipmentEvent, User, Vehicle
 from app.schemas.domain import ShipmentAssignRequest, ShipmentCreate, ShipmentStatusUpdate
@@ -75,10 +76,24 @@ def list_shipments(
     search: Optional[str] = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Dispatcher", "Driver")),
     db: Session = Depends(get_db),
 ):
     query = db.query(Shipment)
+    my_driver_id = None
+    if current_user.role == "Driver":
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver:
+            return {
+                "total": 0,
+                "page": page,
+                "page_size": page_size,
+                "summary": {st: 0 for st in ("Created", "Assigned", "In Transit", "Delayed", "Delivered", "Cancelled")},
+                "items": [],
+            }
+        my_driver_id = my_driver.id
+        query = query.filter(Shipment.driver_id == my_driver_id)
+
     if status:
         query = query.filter(Shipment.status == status)
     if priority:
@@ -96,7 +111,10 @@ def list_shipments(
     total = query.count()
     items = query.order_by(Shipment.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
 
-    all_shipments = db.query(Shipment).all()
+    summary_q = db.query(Shipment)
+    if my_driver_id is not None:
+        summary_q = summary_q.filter(Shipment.driver_id == my_driver_id)
+    all_shipments = summary_q.all()
     counts = {st: sum(1 for s in all_shipments if s.status == st) for st in ("Created", "Assigned", "In Transit", "Delayed", "Delivered", "Cancelled")}
     return {
         "total": total,
@@ -110,19 +128,23 @@ def list_shipments(
 @router.get("/{shipment_id}")
 def get_shipment_detail(
     shipment_id: int,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Dispatcher", "Driver")),
     db: Session = Depends(get_db),
 ):
     s = db.query(Shipment).filter(Shipment.id == shipment_id).first()
     if not s:
         raise HTTPException(status_code=404, detail="Shipment not found.")
+    if current_user.role == "Driver":
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver or s.driver_id != my_driver.id:
+            raise HTTPException(status_code=403, detail="Drivers can only view their own assigned shipments.")
     return _serialize_shipment(s, include_events=True)
 
 
 @router.post("", status_code=201)
 def create_shipment(
     payload: ShipmentCreate,
-    current_user: User = Depends(require_roles("Administrator", "Fleet Manager", "Dispatcher")),
+    current_user: User = Depends(require_roles("Administrator", "Dispatcher")),
     db: Session = Depends(get_db),
 ):
     p_info = get_city_info(payload.pickup_city)
@@ -213,7 +235,7 @@ def create_shipment(
 def assign_shipment(
     shipment_id: int,
     payload: ShipmentAssignRequest,
-    current_user: User = Depends(require_roles("Administrator", "Fleet Manager", "Dispatcher")),
+    current_user: User = Depends(require_roles("Administrator", "Dispatcher")),
     db: Session = Depends(get_db),
 ):
     shipment = db.query(Shipment).filter(Shipment.id == shipment_id).first()
@@ -261,12 +283,16 @@ def assign_shipment(
 def update_shipment_status(
     shipment_id: int,
     payload: ShipmentStatusUpdate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Dispatcher", "Driver")),
     db: Session = Depends(get_db),
 ):
     shipment = db.query(Shipment).filter(Shipment.id == shipment_id).first()
     if not shipment:
         raise HTTPException(status_code=404, detail="Shipment not found.")
+    if current_user.role == "Driver":
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver or shipment.driver_id != my_driver.id:
+            raise HTTPException(status_code=403, detail="Drivers can only update status for their own assigned shipments.")
 
     shipment.status = payload.status
     if payload.delay_reason:

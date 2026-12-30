@@ -35,4 +35,5 @@ def query_voice_assistant(
         message=payload.message,
         user_role=current_user.role,
         user_name=current_user.full_name,
+        current_user=current_user,
     )

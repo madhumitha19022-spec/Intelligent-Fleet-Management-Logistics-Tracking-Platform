@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.permissions import resolve_driver_for_user
 from app.core.security import get_current_user, require_roles
 from app.models import Driver, DriverAttendanceLog, Trip, User
 from app.schemas.domain import AttendanceAction, DriverCreate, DriverUpdate
@@ -43,6 +44,17 @@ def _serialize_driver(d: Driver) -> dict:
     }
 
 
+@router.get("/me")
+def get_my_driver_profile(
+    current_user: User = Depends(require_roles("Driver")),
+    db: Session = Depends(get_db),
+):
+    driver = resolve_driver_for_user(db, current_user)
+    if not driver:
+        raise HTTPException(status_code=404, detail="Driver profile not linked to this account.")
+    return _serialize_driver(driver)
+
+
 @router.get("")
 def list_drivers(
     status: Optional[str] = None,
@@ -54,6 +66,18 @@ def list_drivers(
     db: Session = Depends(get_db),
 ):
     query = db.query(Driver)
+    if current_user.role == "Driver":
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver:
+            return {
+                "total": 0,
+                "page": page,
+                "page_size": page_size,
+                "summary": {"total_drivers": 0, "available": 0, "on_trip": 0, "checked_in": 0, "avg_safety_score": 0.0},
+                "items": [],
+            }
+        query = query.filter(Driver.id == my_driver.id)
+
     if status:
         query = query.filter(Driver.status == status)
     if attendance_status:
@@ -70,17 +94,17 @@ def list_drivers(
     total = query.count()
     items = query.order_by(Driver.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
 
-    all_drivers = db.query(Driver).all()
+    summary_source = items if current_user.role == "Driver" else db.query(Driver).all()
     return {
         "total": total,
         "page": page,
         "page_size": page_size,
         "summary": {
-            "total_drivers": len(all_drivers),
-            "available": sum(1 for d in all_drivers if d.status == "Available"),
-            "on_trip": sum(1 for d in all_drivers if d.status == "On Trip"),
-            "checked_in": sum(1 for d in all_drivers if d.attendance_status == "Checked In"),
-            "avg_safety_score": round(sum(d.safety_score for d in all_drivers) / max(len(all_drivers), 1), 1),
+            "total_drivers": len(summary_source),
+            "available": sum(1 for d in summary_source if d.status == "Available"),
+            "on_trip": sum(1 for d in summary_source if d.status == "On Trip"),
+            "checked_in": sum(1 for d in summary_source if d.attendance_status == "Checked In"),
+            "avg_safety_score": round(sum(d.safety_score for d in summary_source) / max(len(summary_source), 1), 1),
         },
         "items": [_serialize_driver(d) for d in items],
     }
@@ -141,12 +165,16 @@ def update_driver(
 def record_attendance(
     driver_id: int,
     payload: AttendanceAction,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Fleet Manager", "Driver")),
     db: Session = Depends(get_db),
 ):
     driver = db.query(Driver).filter(Driver.id == driver_id).first()
     if not driver:
         raise HTTPException(status_code=404, detail="Driver not found.")
+    if current_user.role == "Driver":
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver or my_driver.id != driver.id:
+            raise HTTPException(status_code=403, detail="Drivers can only update their own attendance.")
 
     now = datetime.now(timezone.utc)
     if payload.action == "CHECK_IN":
@@ -185,6 +213,10 @@ def get_driver_activity(
     driver = db.query(Driver).filter(Driver.id == driver_id).first()
     if not driver:
         raise HTTPException(status_code=404, detail="Driver not found.")
+    if current_user.role == "Driver":
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver or my_driver.id != driver.id:
+            raise HTTPException(status_code=403, detail="Drivers cannot access another driver's activity logs.")
 
     attendance = (
         db.query(DriverAttendanceLog)

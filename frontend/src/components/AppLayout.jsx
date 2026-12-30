@@ -28,6 +28,7 @@ import { useToast } from "../context/ToastContext";
 import apiClient from "../api/client";
 import { FleetFlowLogo, SidebarRoadCard } from "./Illustrations3D";
 import VoiceAssistant from "./VoiceAssistant";
+import { getDashboardPath, getRoleWorkspaceSubtitle } from "../utils/rbac";
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
@@ -62,26 +63,32 @@ export default function AppLayout() {
     return () => clearInterval(timer);
   }, []);
 
-  // Global quick search across vehicles, shipments & routes
+  // Global quick search scoped strictly to the user's RBAC permissions
   useEffect(() => {
-    if (!searchQuery.trim()) {
+    if (!searchQuery.trim() || !user?.role) {
       setSearchResults([]);
       return;
     }
+    const canSearchShipments = ["Administrator", "Dispatcher", "Driver"].includes(user.role);
     const t = setTimeout(async () => {
       try {
-        const [vRes, sRes] = await Promise.all([
+        const requests = [
           apiClient.get(`/fleet/vehicles?search=${encodeURIComponent(searchQuery)}&page_size=3`),
-          apiClient.get(`/shipments?search=${encodeURIComponent(searchQuery)}&page_size=3`),
-        ]);
+        ];
+        if (canSearchShipments) {
+          requests.push(
+            apiClient.get(`/shipments?search=${encodeURIComponent(searchQuery)}&page_size=3`)
+          );
+        }
+        const [vRes, sRes] = await Promise.all(requests);
         const hits = [
-          ...vRes.data.items.map((v) => ({
+          ...(vRes?.data?.items || []).map((v) => ({
             type: "Vehicle",
             label: `${v.vehicle_code} (${v.registration_number})`,
             sub: `${v.current_city} • ${v.current_status}`,
             to: "/fleet",
           })),
-          ...sRes.data.items.map((s) => ({
+          ...(sRes?.data?.items || []).map((s) => ({
             type: "Shipment",
             label: `${s.tracking_number} • ${s.pickup_city} → ${s.delivery_city}`,
             sub: `${s.customer_name} • ${s.status}`,
@@ -95,27 +102,84 @@ export default function AppLayout() {
       }
     }, 240);
     return () => clearTimeout(t);
-  }, [searchQuery]);
+  }, [searchQuery, user?.role]);
 
-  // Primary Sidebar Items matching Reference Image 2 + complete module access
-  const primaryNav = [
-    { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["Administrator", "Fleet Manager", "Dispatcher", "Driver"] },
-    { to: "/fleet", label: "Fleet", icon: Truck, roles: ["Administrator", "Fleet Manager", "Dispatcher", "Driver"] },
-    { to: "/shipments", label: "Shipments", icon: Package, roles: ["Administrator", "Fleet Manager", "Dispatcher", "Driver"] },
-    { to: "/tracking", label: "Live Tracking", icon: MapPin, roles: ["Administrator", "Fleet Manager", "Dispatcher", "Driver"] },
-    { to: "/analytics", label: "Analytics", icon: BarChart3, roles: ["Administrator", "Fleet Manager", "Dispatcher"] },
-    { to: "/reports", label: "Reports", icon: FileSpreadsheet, roles: ["Administrator", "Fleet Manager", "Dispatcher"] },
-    { to: "/settings", label: "Settings", icon: Settings, roles: ["Administrator", "Fleet Manager", "Dispatcher", "Driver"] },
-    { to: "/notifications", label: "Notifications", icon: Bell, roles: ["Administrator", "Fleet Manager", "Dispatcher", "Driver"] },
-  ].filter((item) => item.roles.includes(user?.role));
+  // Role-specific sidebar menus (strictly aligned with Infosys RBAC requirements)
+  const roleDashboardPath = getDashboardPath(user?.role);
 
-  const operationsNav = [
-    { to: "/routes", label: "Route Optimizer", icon: Navigation, roles: ["Administrator", "Fleet Manager", "Dispatcher", "Driver"] },
-    { to: "/maintenance", label: "Maintenance", icon: Wrench, roles: ["Administrator", "Fleet Manager", "Dispatcher", "Driver"] },
-    { to: "/drivers", label: "Drivers", icon: Users, roles: ["Administrator", "Fleet Manager", "Dispatcher", "Driver"] },
-    { to: "/intelligence", label: "AI Insights", icon: BrainCircuit, roles: ["Administrator", "Fleet Manager", "Dispatcher"] },
-    { to: "/users", label: "User & RBAC", icon: Shield, roles: ["Administrator"] },
-  ].filter((item) => item.roles.includes(user?.role));
+  const MENU_BY_ROLE = {
+    Administrator: {
+      primary: [
+        { to: "/admin/dashboard", label: "Overall Dashboard", icon: LayoutDashboard },
+        { to: "/fleet", label: "Fleet Management", icon: Truck },
+        { to: "/shipments", label: "Shipment Management", icon: Package },
+        { to: "/tracking", label: "Live Tracking", icon: MapPin },
+        { to: "/analytics", label: "Analytics", icon: BarChart3 },
+        { to: "/reports", label: "Reports", icon: FileSpreadsheet },
+        { to: "/notifications", label: "Notifications", icon: Bell },
+        { to: "/settings", label: "Settings", icon: Settings },
+      ],
+      secondaryTitle: "Governance & Ops",
+      secondary: [
+        { to: "/drivers", label: "Driver Management", icon: Users },
+        { to: "/routes", label: "Route Management", icon: Navigation },
+        { to: "/maintenance", label: "Vehicle Maintenance", icon: Wrench },
+        { to: "/intelligence", label: "AI Insights", icon: BrainCircuit },
+        { to: "/users", label: "User & RBAC", icon: Shield },
+      ],
+    },
+    "Fleet Manager": {
+      primary: [
+        { to: "/fleet-manager/dashboard", label: "Fleet Dashboard", icon: LayoutDashboard },
+        { to: "/fleet", label: "Fleet & Vehicles", icon: Truck },
+        { to: "/drivers", label: "Driver Management", icon: Users },
+        { to: "/maintenance", label: "Vehicle Maintenance", icon: Wrench },
+        { to: "/analytics", label: "Fleet Analytics", icon: BarChart3 },
+        { to: "/reports", label: "Fleet Reports", icon: FileSpreadsheet },
+        { to: "/notifications", label: "Notifications", icon: Bell },
+        { to: "/settings", label: "Settings", icon: Settings },
+      ],
+      secondaryTitle: "Fleet Intelligence",
+      secondary: [
+        { to: "/routes", label: "Corridor Planner", icon: Navigation },
+        { to: "/tracking", label: "Fleet Monitoring", icon: MapPin },
+        { to: "/intelligence", label: "AI Insights", icon: BrainCircuit },
+      ],
+    },
+    Dispatcher: {
+      primary: [
+        { to: "/dispatcher/dashboard", label: "Dispatcher Dashboard", icon: LayoutDashboard },
+        { to: "/shipments", label: "Shipment Management", icon: Package },
+        { to: "/tracking", label: "Shipment Tracking", icon: MapPin },
+        { to: "/routes", label: "Route Monitoring", icon: Navigation },
+        { to: "/notifications", label: "Notifications", icon: Bell },
+        { to: "/settings", label: "Settings", icon: Settings },
+      ],
+      secondaryTitle: "Dispatch Scheduling",
+      secondary: [
+        { to: "/fleet", label: "Vehicles & Trips", icon: Truck },
+        { to: "/drivers", label: "Driver Assignment", icon: Users },
+        { to: "/analytics", label: "Logistics Analytics", icon: BarChart3 },
+        { to: "/intelligence", label: "AI Delay Risk", icon: BrainCircuit },
+      ],
+    },
+    Driver: {
+      primary: [
+        { to: "/driver/dashboard", label: "Driver Dashboard", icon: LayoutDashboard },
+        { to: "/shipments", label: "My Shipments", icon: Package },
+        { to: "/fleet", label: "My Vehicle & Trips", icon: Truck },
+        { to: "/tracking", label: "Real-Time Tracking", icon: MapPin },
+        { to: "/notifications", label: "My Notifications", icon: Bell },
+        { to: "/settings", label: "My Profile & Settings", icon: Settings },
+      ],
+      secondaryTitle: null,
+      secondary: [],
+    },
+  };
+
+  const roleMenu = MENU_BY_ROLE[user?.role] || MENU_BY_ROLE.Driver;
+  const primaryNav = roleMenu.primary;
+  const operationsNav = roleMenu.secondary;
 
   const handleLogout = async () => {
     await logout();
@@ -160,19 +224,21 @@ export default function AppLayout() {
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full py-5 px-3.5">
-      <Link to="/" className="px-2 mb-5 block">
-        <FleetFlowLogo />
+      <Link to={roleDashboardPath} className="px-2 mb-5 block">
+        <FleetFlowLogo subtitle={getRoleWorkspaceSubtitle(user?.role)} />
       </Link>
 
       <div className="flex-1 overflow-y-auto pr-0.5 space-y-4">
         <nav className="space-y-1">{primaryNav.map(renderNavLink)}</nav>
 
-        <div>
-          <p className="px-3.5 mb-1.5 text-[10px] font-bold uppercase tracking-widest text-[#8470A6]">
-            Operations & AI
-          </p>
-          <nav className="space-y-1">{operationsNav.map(renderNavLink)}</nav>
-        </div>
+        {operationsNav.length > 0 && (
+          <div>
+            <p className="px-3.5 mb-1.5 text-[10px] font-bold uppercase tracking-widest text-[#8470A6]">
+              {roleMenu.secondaryTitle}
+            </p>
+            <nav className="space-y-1">{operationsNav.map(renderNavLink)}</nav>
+          </div>
+        )}
       </div>
 
       <div className="mt-4 pt-3">

@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { Bell, CheckCheck, Mail, MessageSquare, Send, Smartphone, X } from "lucide-react";
 import apiClient from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import PageHeader from "../components/PageHeader";
 import { PageTransition } from "../components/MotionPrimitives";
-import { formatDateTime } from "../utils/indiaCities";
+import { canDispatch, formatDateTime } from "../utils/indiaCities";
 
 export default function NotificationsPage() {
+  const { user } = useAuth();
   const { addToast } = useToast();
   const [items, setItems] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -78,9 +80,11 @@ export default function NotificationsPage() {
             <button onClick={markAllRead} className="btn-lavender-soft px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 border border-[#D5BCFF]">
               <CheckCheck className="w-4 h-4" /> Mark All Read
             </button>
-            <button onClick={() => setShowDispatch(true)} className="btn-violet px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5">
-              <Send className="w-4 h-4" /> Dispatch Alert
-            </button>
+            {canDispatch(user?.role) && (
+              <button onClick={() => setShowDispatch(true)} className="btn-violet px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5">
+                <Send className="w-4 h-4" /> Dispatch Alert
+              </button>
+            )}
           </>
         }
       />

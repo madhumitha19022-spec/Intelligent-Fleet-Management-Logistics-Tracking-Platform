@@ -167,14 +167,16 @@ export default function DriversPage() {
                   <td className="py-3.5 px-4"><StatusBadge status={d.attendance_status} /></td>
                   <td className="py-3.5 px-4"><StatusBadge status={d.status} /></td>
                   <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
-                    {d.attendance_status !== "Checked In" ? (
-                      <button onClick={() => handleAttendance(d, "CHECK_IN")} className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold inline-flex items-center gap-1">
-                        <LogIn className="w-3.5 h-3.5" /> Check In
-                      </button>
-                    ) : (
-                      <button onClick={() => handleAttendance(d, "CHECK_OUT")} className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold inline-flex items-center gap-1">
-                        <LogOut className="w-3.5 h-3.5" /> Check Out
-                      </button>
+                    {canManageFleet(user?.role) && (
+                      d.attendance_status !== "Checked In" ? (
+                        <button onClick={() => handleAttendance(d, "CHECK_IN")} className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold inline-flex items-center gap-1">
+                          <LogIn className="w-3.5 h-3.5" /> Check In
+                        </button>
+                      ) : (
+                        <button onClick={() => handleAttendance(d, "CHECK_OUT")} className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold inline-flex items-center gap-1">
+                          <LogOut className="w-3.5 h-3.5" /> Check Out
+                        </button>
+                      )
                     )}
                     <button onClick={() => openActivity(d.id)} className="px-2.5 py-1.5 rounded-xl bg-[#E9DCFF] hover:bg-[#D5BCFF] text-[#5424A8] font-bold inline-flex items-center gap-1">
                       <Activity className="w-3.5 h-3.5" /> Logs

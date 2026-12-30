@@ -1,20 +1,23 @@
 import React, { useEffect, useState } from "react";
 import { Download, FileSpreadsheet, FileText } from "lucide-react";
 import apiClient from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import PageHeader from "../components/PageHeader";
 import { HoverCard, PageTransition } from "../components/MotionPrimitives";
 
 const REPORT_CARDS = [
-  { id: "fleet_utilization", label: "Fleet Utilization Report" },
-  { id: "fuel_consumption", label: "Fuel Consumption Report" },
-  { id: "driver_performance", label: "Driver Performance Report" },
-  { id: "delivery_performance", label: "Delivery Performance Report" },
-  { id: "maintenance", label: "Maintenance Report" },
+  { id: "fleet_utilization", label: "Fleet Utilization Report", roles: ["Administrator", "Fleet Manager"] },
+  { id: "fuel_consumption", label: "Fuel Consumption Report", roles: ["Administrator", "Fleet Manager"] },
+  { id: "driver_performance", label: "Driver Performance Report", roles: ["Administrator", "Fleet Manager"] },
+  { id: "delivery_performance", label: "Delivery Performance Report", roles: ["Administrator"] },
+  { id: "maintenance", label: "Maintenance Report", roles: ["Administrator", "Fleet Manager"] },
 ];
 
 export default function ReportsPage() {
+  const { user } = useAuth();
   const { addToast } = useToast();
+  const visibleReports = REPORT_CARDS.filter((r) => r.roles.includes(user?.role));
   const [selected, setSelected] = useState("fleet_utilization");
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -74,7 +77,7 @@ export default function ReportsPage() {
       />
 
       <div className="flex flex-wrap gap-2">
-        {REPORT_CARDS.map((r) => (
+        {visibleReports.map((r) => (
           <button
             key={r.id}
             onClick={() => setSelected(r.id)}

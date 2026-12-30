@@ -5,11 +5,20 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.permissions import ROLE_PERMISSIONS
 from app.core.security import ROLES, require_roles
 from app.models.user import User
 from app.schemas.auth import AdminUserUpdate, UserOut
 
 router = APIRouter(prefix="/users", tags=["User Management"])
+
+
+@router.get("/roles-permissions")
+def get_roles_permissions_matrix(
+    current_user: User = Depends(require_roles("Administrator")),
+):
+    """Return the complete RBAC role and permission matrix (Administrator only)."""
+    return {"roles": list(ROLES), "matrix": ROLE_PERMISSIONS}
 
 
 @router.get("")
@@ -18,7 +27,7 @@ def list_users(
     search: Optional[str] = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    current_user: User = Depends(require_roles("Administrator", "Fleet Manager")),
+    current_user: User = Depends(require_roles("Administrator")),
     db: Session = Depends(get_db),
 ):
     query = db.query(User)

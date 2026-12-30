@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, get_db
-from app.core.security import get_current_user
+from app.core.permissions import resolve_driver_for_user
+from app.core.security import get_current_user, require_roles
 from app.models import GPSTelemetryLog, Shipment, User, Vehicle
 from app.schemas.domain import GPSIngestPayload
 from app.services.india_geo import INDIA_BOUNDS, INDIA_CITIES, validate_india_coordinates
@@ -20,8 +21,21 @@ def get_live_fleet_positions(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    vehicles = db.query(Vehicle).all()
-    shipments = db.query(Shipment).filter(Shipment.status.in_(["Assigned", "In Transit", "Delayed"])).all()
+    if current_user.role == "Driver":
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver:
+            vehicles = []
+            shipments = []
+        else:
+            vehicles = db.query(Vehicle).filter(Vehicle.assigned_driver_id == my_driver.id).all()
+            shipments = (
+                db.query(Shipment)
+                .filter(Shipment.driver_id == my_driver.id, Shipment.status.in_(["Assigned", "In Transit", "Delayed"]))
+                .all()
+            )
+    else:
+        vehicles = db.query(Vehicle).all()
+        shipments = db.query(Shipment).filter(Shipment.status.in_(["Assigned", "In Transit", "Delayed"])).all()
     shipment_by_vehicle = {s.vehicle_id: s for s in shipments if s.vehicle_id}
 
     markers = []
@@ -79,6 +93,11 @@ async def ingest_gps_ping(
     if not vehicle:
         from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="Vehicle not found.")
+    if current_user.role == "Driver":
+        from fastapi import HTTPException
+        my_driver = resolve_driver_for_user(db, current_user)
+        if not my_driver or vehicle.assigned_driver_id != my_driver.id:
+            raise HTTPException(status_code=403, detail="Drivers can only submit GPS telemetry for their assigned vehicle.")
 
     now = datetime.now(timezone.utc)
     vehicle.current_lat = payload.lat
@@ -122,7 +141,7 @@ async def ingest_gps_ping(
 
 @router.post("/simulate-step")
 async def trigger_simulation_step(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Fleet Manager", "Dispatcher")),
     db: Session = Depends(get_db),
 ):
     """Advance simulated India corridor vehicles and broadcast over WebSocket."""

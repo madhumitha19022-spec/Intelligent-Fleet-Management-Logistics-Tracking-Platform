@@ -1,5 +1,6 @@
 """Authentication, OAuth2, Profile, and Password Management API endpoints."""
 
+from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -67,6 +68,29 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
+
+    if user.role == "Driver":
+        from app.models.driver import Driver
+
+        count = db.query(Driver).count() + 1
+        driver_profile = Driver(
+            user_id=user.id,
+            driver_code=f"DRV-IN-{100 + count}",
+            full_name=user.full_name,
+            phone=user.phone or "+91 98400 00000",
+            email=user.email,
+            license_number=f"TN-00-{date.today().year}{user.id:07d}",
+            license_type="HMV",
+            license_expiry=date.today() + timedelta(days=365 * 3),
+            home_city="Chennai",
+            home_state="Tamil Nadu",
+            status="Available",
+            attendance_status="Checked In",
+            last_check_in=datetime.now(timezone.utc),
+        )
+        db.add(driver_profile)
+        db.commit()
+
     mongo_store.log_audit_event(user.email, "USER_REGISTER", {"role": user.role})
     return _build_token_response(user)
 

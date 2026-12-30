@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_current_user
+from app.core.security import get_current_user, require_roles
 from app.models import RoutePlan, Shipment, User
 from app.schemas.domain import RouteOptimizeRequest
 from app.services.india_geo import INDIA_BOUNDS, list_india_cities
@@ -26,7 +26,7 @@ def get_india_cities():
 @router.post("/optimize")
 def optimize_route(
     payload: RouteOptimizeRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Fleet Manager", "Dispatcher")),
     db: Session = Depends(get_db),
 ):
     result = optimize_india_route(
@@ -68,7 +68,7 @@ def optimize_route(
 def recalculate_shipment_route(
     shipment_id: int,
     strategy: str = "Traffic Avoidance",
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Dispatcher")),
     db: Session = Depends(get_db),
 ):
     shipment = db.query(Shipment).filter(Shipment.id == shipment_id).first()
@@ -101,7 +101,7 @@ def recalculate_shipment_route(
 
 @router.get("/plans")
 def list_saved_route_plans(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("Administrator", "Fleet Manager", "Dispatcher")),
     db: Session = Depends(get_db),
 ):
     plans = db.query(RoutePlan).order_by(RoutePlan.created_at.desc()).limit(25).all()
